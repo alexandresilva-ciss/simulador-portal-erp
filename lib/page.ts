@@ -25,3 +25,14 @@ export async function htmlPage(file: string): Promise<Response> {
     },
   });
 }
+
+/** Na Vercel o login usa o endereço aberto; manda sempre para o domínio oficial (NEXTAUTH_URL). */
+export function canonicalRedirect(req: Request, path: string): Response | null {
+  const base = process.env.NEXTAUTH_URL;
+  if (!base) return null;
+  let want: URL;
+  try { want = new URL(base); } catch { return null; }
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+  if (!host || host === want.host || host.startsWith("localhost")) return null;
+  return Response.redirect(new URL(path, want).toString(), 307);
+}
