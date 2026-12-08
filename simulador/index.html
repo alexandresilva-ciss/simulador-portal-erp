@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de caminhos do portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+/* VOICE corporate, for management: calm, clear, decisive
+   IDEA a scenario configurator: pick one option per decision, the route and its consequences update live
+   PICTURE the chosen route as six connected stations across the top, colour-coded by verdict, conflicts flagged
+   COLOUR white ground, near-black ink, sober blue #1f4e9c, green for gains, red for limits
+   TYPE IBM Plex Sans
+   LAYOUT title and presets, route band, then decisions on the left and a sticky consequences panel on the right; phone: route, panel summary, decisions */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1419);--ink:light-dark(#14181f,#e7eaee);--mute:light-dark(#5a6472,#9aa4b2);--line:light-dark(#d9dee5,#2a323d);--soft:light-dark(#f3f5f8,#161d25);--blue:light-dark(#1f4e9c,#7fa7ea);--bsoft:light-dark(#e8eef8,#17243a);--grn:light-dark(#1b6b34,#8fdca8);--red:light-dark(#a3261a,#f2a69b);--rsoft:light-dark(#fbf0ee,#2c1a18);--amb:light-dark(#7a5300,#f0cf7a);--asoft:light-dark(#fff6df,#2b2414)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,44px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:6px solid var(--blue);padding-bottom:18px}
+h1{font-weight:700;font-size:clamp(28px,3.6vw,42px);line-height:1.08;letter-spacing:-.015em;margin:0 0 10px;max-width:24ch;text-wrap:balance}
+h2{font-size:20px;margin:0 0 10px}
+p{margin:0 0 10px;max-width:72ch}
+.lede{font-size:17px}
+.note{font-size:13.5px;color:var(--mute)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.presets span{font-size:14px;color:var(--mute);margin-right:4px}
+.pb{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:20px;font-size:14.5px;font-weight:600}
+.pb:hover{border-color:var(--blue);color:var(--blue)}
+.pb.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.prem{display:inline-block;background:#14181f;color:#fff;border-radius:20px;padding:6px 16px;font-size:14.5px;margin:0 0 16px;max-width:none}
+.route{background:var(--soft);border-block:1px solid var(--line)}
+.stations{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:22px;position:relative}
+.st{position:relative;background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:10px 12px 12px;text-align:left;min-height:96px;display:flex;flex-direction:column;gap:2px}
+.st:not(:last-child)::after{content:"";position:absolute;right:-23px;top:50%;width:22px;height:2px;background:var(--blue)}
+.st:not(:last-child)::before{content:"";position:absolute;right:-24px;top:calc(50% - 5px);border:6px solid transparent;border-left:7px solid var(--blue);border-right:0}
+.st .k{font-size:12.5px;color:var(--mute);font-weight:600}
+.st .v{font-size:14.5px;font-weight:700;line-height:1.25}
+.st .t{margin-top:auto;font-size:12.5px;font-weight:600}
+.st.r{background:var(--blue);border-color:var(--blue);color:#fff}.st.r .k,.st.r .t{color:#dfe7f5}
+.st.c{border:2px dashed var(--blue)}
+.st.o{border-color:var(--ink)}
+.st.w{background:var(--soft);border-style:dashed;color:var(--mute)}
+.st.x{box-shadow:0 0 0 3px var(--red)}
+.st .bang{position:absolute;top:-9px;right:-9px;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center}
+.verd{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-top:16px}
+.verd b{font-size:19px}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:start}
+.dec{border-top:1px solid var(--line);padding:18px 0 8px}
+.dec:first-child{border-top:0;padding-top:0}
+.dh{display:flex;gap:10px;align-items:baseline}
+.dh .n{color:var(--blue);font-weight:700;font-size:20px}
+.dq{font-size:14.5px;color:var(--mute);margin:-4px 0 10px}
+.ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.op{border:1.5px solid var(--line);background:var(--bg);border-radius:6px;padding:10px 12px;text-align:left;min-height:44px;display:flex;flex-direction:column;gap:4px}
+.op:hover{border-color:var(--blue)}
+.op .on{font-weight:700;font-size:15px}
+.op .od{font-size:13.5px;color:var(--mute);line-height:1.35}
+.op .tg{font-size:12px;font-weight:700}
+.tg.r{color:var(--blue)}.tg.c{color:var(--blue)}.tg.o{color:var(--mute)}.tg.w{color:var(--red)}
+.op[aria-pressed=true]{border-color:var(--blue);background:var(--bsoft);box-shadow:inset 0 0 0 1px var(--blue)}
+.op[aria-pressed=true] .on::before{content:"● ";color:var(--blue)}
+.panel{position:sticky;top:16px;border:1px solid var(--line);border-radius:8px;padding:18px;background:var(--bg)}
+.panel h3{font-size:14px;margin:16px 0 6px}
+.panel h3:first-of-type{margin-top:0}
+.panel ul{margin:0;padding-left:18px;font-size:14.5px}
+.panel li{margin-bottom:4px}
+.panel li small{color:var(--mute)}
+h3.m{color:var(--amb)}h3.p{color:var(--grn)}h3.n{color:var(--red)}h3.x{color:var(--blue)}
+.alerts div{border-left:4px solid var(--red);background:var(--rsoft);padding:8px 12px;border-radius:0 6px 6px 0;margin-bottom:8px;font-size:14.5px}
+.alerts div.a{border-color:var(--amb);background:var(--asoft)}
+.prof{display:grid;grid-template-columns:auto auto;gap:4px 12px;font-size:14px}
+.prof span:nth-child(odd){color:var(--mute)}
+.lv{font-weight:700;white-space:nowrap}
+.lv.g{color:var(--grn)}.lv.m{color:var(--amb)}.lv.b{color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.tools button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:14px;font-weight:600}
+.tools button:hover{border-color:var(--blue);color:var(--blue)}
+.opw{position:relative;display:flex}
+.opw .op{flex:1;padding-right:44px}
+.how{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--blue);background:var(--bg);color:var(--blue);font-weight:700;font-size:16px;line-height:1;display:grid;place-items:center}
+.how:hover{background:var(--blue);color:#fff}
+.nt{width:100%;margin-top:10px;font:15px/1.45 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;resize:vertical}
+.nt:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:var(--blue)}
+.acct{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;font-size:14px;color:var(--mute);margin-bottom:8px;min-height:32px}
+.acct img{width:28px;height:28px;border-radius:50%}
+.acct b{color:var(--ink)}
+.badge{font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--bsoft);color:var(--blue)}
+.acct button,.cmf button,.sv button,.admtools button{min-height:36px;padding:0 12px;border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:14px;font-weight:600}
+.acct button:hover,.cmf button:hover,.sv button:hover,.admtools button:hover{border-color:var(--blue);color:var(--blue)}
+button.danger:hover{border-color:var(--red)!important;color:var(--red)!important}
+body:not(.is-admin) .adm{display:none!important}
+.ro{margin-top:10px;padding:8px 10px;border-left:3px solid var(--amb);background:var(--asoft);font-size:14.5px;white-space:pre-wrap;border-radius:0 6px 6px 0}
+.ro b{display:block;font-size:12.5px;color:var(--amb)}
+.cm{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.cmh{font-size:13px;font-weight:700;color:var(--mute);margin:0 0 6px}
+.cml{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cml li{background:var(--soft);border-radius:6px;padding:8px 10px;font-size:14.5px}
+.cml .meta{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--mute)}
+.cml .meta b{color:var(--ink);font-size:13.5px}
+.cml .txt{white-space:pre-wrap;margin-top:2px;overflow-wrap:anywhere}
+.kind{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:9px;background:var(--bsoft);color:var(--blue)}
+.kind.pergunta{background:var(--asoft);color:var(--amb)}
+.kind.sugestao{background:light-dark(#e9f5ee,#14261b);color:var(--grn)}
+.res{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:9px;background:light-dark(#e9f5ee,#14261b);color:var(--grn)}
+.cml li.done{opacity:.78}
+.rep{margin-top:6px;padding:6px 10px;border-left:3px solid var(--blue);background:var(--bg);border-radius:0 6px 6px 0;font-size:14px}
+.rep b{font-size:12.5px;color:var(--blue);display:block}
+.acts{display:flex;gap:4px;margin-left:auto}
+.acts button{border:0;background:none;color:var(--mute);font-size:12.5px;text-decoration:underline;padding:2px 4px}
+.acts button:hover{color:var(--blue)}
+.acts button.del:hover{color:var(--red)}
+.rf{margin-top:8px;display:grid;gap:6px}
+.rf label{font-size:13.5px;display:flex;gap:6px;align-items:center}
+.rf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rf button{min-height:34px;padding:0 12px;border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:13.5px;font-weight:600}
+.cmf select{min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;padding:0 6px}
+.admtools a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-weight:600;color:var(--ink);text-decoration:none}
+.admtools a:hover{border-color:var(--blue);color:var(--blue)}
+.admsum{font-size:14px;color:var(--mute);margin-top:10px}
+.otabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.otabs button{min-height:38px;padding:0 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:14px;font-weight:600}
+.otabs button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.otabs button:hover{border-color:var(--blue)}
+.otabs .sp{flex:1}
+.repo{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;border:1px solid var(--line);border-radius:6px;padding:16px}
+.repo pre{margin:0;font:13.5px/1.5 ui-monospace,Consolas,monospace;overflow:auto;max-height:640px}
+.repo ul{margin:0;padding-left:18px;font-size:14.5px}
+.repo li{margin-bottom:8px}
+@media(max-width:820px){.repo{grid-template-columns:minmax(0,1fr)}}
+.tools button.gen{background:var(--blue);color:#fff;border-color:var(--blue)}
+.cmf{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.cmf textarea{flex:1;margin-top:0}
+.sv{display:grid;gap:10px;margin-top:12px}
+.sv .it{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.sv .it .tt{flex:1 1 320px}
+.sv .it .tt b{display:block}
+.sv .it .tt span{font-size:13.5px;color:var(--mute)}
+.admtools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.rtitle{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:14px;background:var(--bg);color:var(--ink);min-width:240px}
+.off{padding:10px 12px;border:1px solid var(--line);border-radius:6px;font-size:14px;color:var(--mute);margin-top:10px}
+.ntl{display:block;font-size:13px;color:var(--mute);font-weight:600;margin-top:10px}
+.gen{min-height:40px;padding:0 16px;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:20px;font-size:14.5px;font-weight:700;cursor:pointer}.gen:hover{filter:brightness(1.08)}
+.modal{position:fixed;inset:0;background:rgba(10,14,20,.55);display:grid;place-items:center;padding:16px;z-index:50}
+.modal[hidden]{display:none}
+.mbox{background:var(--bg);color:var(--ink);border-radius:10px;max-width:640px;width:100%;max-height:calc(100% - 32px);overflow:auto;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.modal.wide .mbox{max-width:1280px}
+.mh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:8px}
+.mh h2{font-size:21px;margin:2px 0 0}
+.mclose{width:40px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:22px;flex:none}
+.steps{padding-left:22px;margin:0;font-size:15.5px}.steps li{margin-bottom:6px}
+.mul{padding-left:18px;margin:0;font-size:14.5px}
+.rview{overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:12px}
+.rview svg{display:block;width:100%;min-width:900px;height:auto}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#14181f;color:#fff;padding:8px 14px;border-radius:6px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.flash{animation:fl .5s ease}
+@keyframes fl{from{background:var(--bsoft)}to{background:transparent}}
+@media(prefers-reduced-motion:reduce){.flash{animation:none}.toast{transition:none}}
+@media(max-width:1100px){.stations{grid-template-columns:repeat(4,minmax(0,1fr))}.st:nth-child(4)::after,.st:nth-child(4)::before{display:none}}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+@media(max-width:520px){.stations{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.st::after,.st::before{display:none}.st{min-height:84px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<div class="acct" id="acct" aria-live="polite"></div>
+<h1>Simulador de caminhos para o portal ERP</h1>
+<p class="lede">Alguns módulos que já existem serão reaproveitados; a decisão 2 e o painel mostram o esforço disso em cada caminho. Escolha uma opção em cada decisão; o “!” de cada opção mostra como fazer. Comente em cada decisão: os comentários ficam salvos para todo o time. Os resultados gerados pelo administrador aparecem em “Resultados salvos”, no fim da página.</p>
+<div class="presets" role="group" aria-label="Cenários prontos">
+<span>Cenários prontos:</span>
+<button class="pb" data-preset="rec">Recomendado</button>
+<button class="pb" data-preset="simples">Mais simples</button>
+<button class="pb" data-preset="autonomia">Máxima autonomia</button>
+<button class="pb" data-preset="barato">Menor esforço inicial</button>
+<button class="gen adm" id="gen1">Gerar resultado</button>
+</div>
+</div>
+</header>
+
+<section class="band route" aria-label="Caminho escolhido">
+<div class="wrap">
+<p class="prem"><b>Premissa:</b> alguns módulos existentes serão reaproveitados. O esforço de cada caminho já considera isso.</p>
+<div class="stations" id="stations"></div>
+<div class="verd" id="verd"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap main">
+<div id="decs"></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</section>
+
+<section class="band" style="border-top:1px solid var(--line)" aria-labelledby="orgh">
+<div class="wrap">
+<h2 id="orgh">Como os módulos ficariam organizados</h2>
+<p class="note">Muda conforme as escolhas acima: composição, módulos já prontos, versão do Angular, organização do código, Design System, carregamento e segurança.</p>
+<div class="otabs" role="tablist" aria-label="Visão"><button role="tab" data-orgtab="arq" aria-selected="true">Arquitetura</button><button role="tab" data-orgtab="repo" aria-selected="false">Repositórios no GitLab</button><span class="sp"></span><button id="orgsvg">Baixar desenho (.svg)</button><button id="orgpng">Baixar imagem (.png)</button><button id="orgcp">Copiar estrutura de repositórios</button></div>
+<div id="orgview"></div>
+</div>
+</section>
+
+<section class="band" style="border-top:1px solid var(--line)" aria-labelledby="svh">
+<div class="wrap">
+<h2 id="svh">Resultados salvos</h2>
+<p class="note">Cenários que o administrador gerou e salvou para o time. Abra para ver o diagrama e baixar.</p>
+<div class="sv" id="saved"><div class="off">Carregando…</div></div>
+<div class="adm"><p class="admsum" id="admsum"></p><div class="admtools"><a href="/api/export?format=csv">Exportar contribuições (.csv)</a><a href="/api/export?format=json">Exportar tudo (.json)</a><button class="danger" id="clrc">Apagar todos os comentários</button></div></div>
+</div>
+</section>
+
+<footer class="band" style="border-top:1px solid var(--line)">
+<div class="wrap">
+<p class="note">Avaliação qualitativa baseada em documentação pública (Angular: ciclo de versões e build; Native Federation; single-spa-angular; Nx: matriz de versões e migração de Module Federation; Angular Material e PrimeNG: versões aceitas e licença; IETF RFC 10017), consultada em 8 de dezembro de 2026. Números de memória e desempenho só após a prova de conceito.</p>
+</div>
+</footer>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Detalhes"><div class="mbox" id="mbody"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const D=[
+{id:"comp",k:"Composição",q:"Como montar o portal com todos os módulos?",o:[
+ {id:"mon",n:"Monólito",d:"Uma aplicação Angular com todos os módulos",v:"o",tag:"Só para poucos módulos",p:["Mais simples de começar","Um build e uma versão","Visual consistente por padrão"],e:["Times editam o mesmo código e se atropelam","Qualquer mudança exige deploy do sistema todo","Build e testes ficam lentos com o ERP inteiro"],x:["Disciplina forte de branch e release","Janela de deploy conjunta"]},
+ {id:"mm",n:"Monólito modular",d:"Uma aplicação, módulos separados por domínio",v:"o",tag:"Bom ponto de partida",p:["Fronteiras entre módulos verificadas","Build e teste só do que mudou","Um único Angular no navegador"],e:["Deploy continua único","Um time espera a release do outro"],x:["Regras de fronteira entre domínios","Release train com data fixa"]},
+ {id:"ss",n:"Single-SPA",d:"Orquestrador que monta várias aplicações",v:"o",tag:"Contramão do Angular",p:["Maduro e conhecido","Aceita versões e frameworks diferentes","Deploy independente por módulo"],e:["Depende do build webpack, declarado obsoleto pelo Angular","Integração Angular mantida pela comunidade","Cada módulo tende a trazer seu Angular"],x:["Manter o build antigo (webpack + SystemJS)","Import map e orquestrador"]},
+ {id:"mf",n:"Module Federation",d:"Módulos carregados em execução (webpack)",v:"o",tag:"Custo de manutenção",p:["Compartilha bibliotecas entre módulos","Deploy independente","Também roda com Rspack (Module Federation 2.0)"],e:["Build webpack declarado obsoleto pelo Angular","Plugins do Nx para ele removidos no Nx 24","Versões diferentes do Angular somam memória"],x:["Plugin oficial @module-federation/enhanced","Time que domine configuração de bundler"]},
+ {id:"nf",n:"Native Federation",d:"Mesma ideia com o build padrão do Angular",v:"r",tag:"Recomendado",p:["Usa o build atual do Angular","Deploy independente por módulo","Módulos na mesma versão dividem o Angular"],e:["Várias versões na mesma página não são testadas pelo Angular: exige isolamento provado na PoC","Versões diferentes do Angular somam memória","Ecossistema mais novo e menor","Mantido pela comunidade, não pelo time do Angular"],x:["Shell com manifesto de módulos","Contratos versionados entre módulos"]}]},
+{id:"leg",k:"Módulos já prontos",q:"Alguns módulos existentes serão reaproveitados. Como tratar esses módulos?",o:[
+ {id:"grad",n:"Convivência e migração gradual",d:"O shell novo monta os módulos atuais enquanto cada um migra",v:"r",tag:"Recomendado",p:["A operação não para","Migra por prioridade de negócio","Valor entregue desde o início"],e:["Duas formas de integração por um período","Exige disciplina para não adiar a migração"],x:["Adaptador para montar os módulos atuais no shell novo","Plano de migração por módulo, com data limite"]},
+ {id:"opp",n:"Migrar quando o módulo mudar",d:"Cada módulo migra na próxima evolução que tiver",v:"c",tag:"Avaliar",p:["Custo diluído nas demandas","Nenhum projeto só de migração"],e:["Módulos pouco alterados nunca migram"],x:["Adaptador para montar os módulos atuais no shell novo","Prazo final para os que sobrarem"]},
+ {id:"rew",n:"Reescrever tudo antes",d:"Lança o portal novo só com tudo refeito",v:"w",tag:"Conflita com a premissa",p:["Base limpa desde o primeiro dia","Sem convivência de padrões"],e:["Meses sem entregar valor novo","Risco alto de atraso e regressão","Funcionalidades em produção precisam ser refeitas"],x:["Congelar evoluções nos módulos atuais","Time dedicado à reescrita"]},
+ {id:"keep",n:"Reaproveitar sem evoluir",d:"Entram no portal e ficam no padrão antigo",v:"w",tag:"Desaconselhado",p:["Nenhum esforço agora"],e:["Duas arquiteturas para sempre","Módulos antigos ficam sem atualização de versão e de segurança"],x:["Manter as duas plataformas funcionando"]}]},
+{id:"ver",k:"Versão do Angular",q:"Todos os módulos na mesma versão ou cada um na sua?",o:[
+ {id:"uni",n:"Versão única",d:"Atualização coordenada uma vez por ano",v:"o",tag:"Possível",p:["Angular e Design System carregados uma vez","Bibliotecas simples de manter"],e:["Um módulo atrasado trava todos","Exige coordenação entre times"],x:["Dono da plataforma","Janela anual de atualização"]},
+ {id:"pm",n:"Versão por módulo",d:"Cada módulo atualiza quando puder",v:"r",tag:"Recomendado",p:["Autonomia dos times","Atualização gradual, sem big bang"],e:["Cada versão a mais soma memória no navegador","Bibliotecas comuns precisam rodar em todas as versões","Várias versões na mesma página não são testadas pelo Angular: exige isolamento provado na PoC"],x:["Bibliotecas compiladas na versão mais antiga em uso","No máximo duas versões consecutivas, dentro do suporte do Angular","Módulos em versão sem suporte isolados, com prazo para atualizar","Cada módulo como Web Component, sem zone.js, com estilos e popups isolados"]}]},
+{id:"cod",k:"Organização do código",q:"Um repositório para tudo, um por domínio de negócio ou um por submódulo?",o:[
+ {id:"dom",n:"Repositório por domínio",d:"Um repositório por módulo de negócio (ex.: Financeiro), mais um de plataforma",v:"r",tag:"Recomendado",p:["O domínio tem um dono e uma versão do Angular","Submódulos do domínio compartilham código sem publicar pacote","Submódulo existente entra no menu do domínio antes de migrar"],e:["Submódulo existente em outra versão fica no seu repositório até migrar","Mudança de plataforma exige um pull request por domínio"],x:["Repositório de plataforma (shell, Design System, bibliotecas)","Manifesto do shell que agrupa submódulos por domínio","Nx opcional dentro de cada domínio"]},
+ {id:"nx",n:"Monorepo com Nx",d:"Todos os módulos num repositório",v:"o",tag:"Possível",p:["Regras de fronteira automáticas","Build e teste só do que mudou","Geradores padronizam módulos novos"],e:["Ferramenta a mais para aprender","Cada versão do Nx cobre só três versões do Angular","Submódulo existente em outra versão do Angular não entra no workspace até migrar"],x:["Dono do workspace","Regras de tags por domínio"]},
+ {id:"poly",n:"Repositório por submódulo",d:"Cada submódulo no seu repositório",v:"o",tag:"Possível",p:["Isolamento natural","Cada time no seu ritmo"],e:["Padrões divergem com o tempo","Mudança comum exige vários pull requests","Muitos repositórios num ERP com centenas de rotinas"],x:["Repositório de plataforma (shell e bibliotecas)","Gerador de módulos versionado","Atualização automática de dependências"]},
+ {id:"cli",n:"Angular CLI sem Nx",d:"Ferramenta padrão, sem camada extra",v:"w",tag:"Desaconselhado",p:["Nada novo para aprender"],e:["Sem regras de fronteira entre módulos","Build sempre completo"],x:["Revisão manual de dependências"]}]},
+{id:"ds",k:"Design System",q:"Que base garante a mesma cara em todos os módulos?",o:[
+ {id:"none",n:"Sem Design System",d:"Cada time decide seus componentes",v:"w",tag:"Desaconselhado",p:["Nenhum esforço inicial"],e:["Cada módulo parece um sistema diferente","Bugs de interface corrigidos várias vezes"],x:["Nada, mas a conta chega na experiência do usuário"]},
+ {id:"mat",n:"Angular Material",d:"Biblioteca oficial do time do Angular",v:"o",tag:"Possível",p:["Mantida junto com o Angular","Boa acessibilidade","Aceita a versão do Angular dela e a seguinte"],e:["Visual Material difícil de adaptar à marca","Menos componentes para dados densos"],x:["Tema próprio sobre tokens","Componentes extras para grids de ERP"]},
+ {id:"prime",n:"PrimeNG",d:"Biblioteca da PrimeTek, paga para empresas desde a v22",v:"o",tag:"Possível",p:["Muitos componentes prontos para dados","Tema por tokens"],e:["Licença comercial por desenvolvedor nas versões atuais","Cada versão só funciona com a mesma versão do Angular","Dependência do ritmo do fornecedor"],x:["Orçamento de licenças","Tokens próprios sobre o tema","Plano para acompanhar as versões"]},
+ {id:"hl",n:"Headless (Angular CDK)",d:"Comportamento pronto, visual nosso",v:"c",tag:"Avaliar na PoC",p:["Identidade visual própria","Acessibilidade de base pronta","Aceita duas versões seguidas do Angular"],e:["Mais componentes para construir"],x:["Pequeno time de Design System","Storybook e documentação"]},
+ {id:"hib",n:"Híbrido",d:"Tokens e visual próprios sobre uma base pronta",v:"c",tag:"Avaliar na PoC",p:["Marca própria com custo menor","Troca de base sem refazer telas"],e:["Exige disciplina para não misturar bases"],x:["Tokens de cor, tipografia e espaço","Uma única base de componentes"]}]},
+{id:"car",k:"Carregamento",q:"Com muitos módulos abertos, como não pesar o navegador?",o:[
+ {id:"all",n:"Tudo no login",d:"Baixa todos os módulos ao entrar",v:"w",tag:"Desaconselhado",p:["Troca instantânea entre módulos"],e:["Memória e rede altas desde o início","Piora a cada módulo novo"],x:["Máquinas fortes e rede boa"]},
+ {id:"keep",n:"Manter tudo aberto",d:"Módulo visitado fica montado",v:"w",tag:"Desaconselhado",p:["Volta rápida a um módulo"],e:["Memória só cresce durante o dia"],x:["Limite de módulos por usuário"]},
+ {id:"lazy",n:"Sob demanda",d:"Carrega ao entrar, desmonta ao sair",v:"r",tag:"Recomendado",p:["Libera memória da tela e do estado","Escala para centenas de rotinas"],e:["Reabrir custa uma nova montagem","Código de cada versão do Angular já baixada fica na memória até recarregar (medir na PoC)"],x:["Carregamento por rota","Budgets de tamanho por módulo"]},
+ {id:"lastn",n:"Últimos N abertos",d:"Mantém só os mais usados montados",v:"c",tag:"Avaliar na PoC",p:["Troca rápida no que se usa mais","Teto de memória"],e:["N precisa ser medido"],x:["Medição de memória real","Dados de uso por perfil"]}]},
+{id:"seg",k:"Segurança",q:"Onde fica o token de acesso?",o:[
+ {id:"tok",n:"Token no navegador",d:"Cliente OIDC dentro do Angular",v:"w",tag:"Desaconselhado",p:["Simples, sem servidor extra"],e:["Falha de script em qualquer módulo pode expor o token","A IETF recomenda fortemente BFF para apps de negócio"],x:["CSP rígida","Login centralizado no shell"]},
+ {id:"bff",n:"BFF",d:"Sessão em cookie protegido, token no servidor",v:"r",tag:"Recomendado",p:["Nenhum módulo manipula token","Funciona igual em qualquer versão do Angular","Fortemente recomendado pela IETF (RFC 10017)"],e:["Depende do time de backend","Exige proteção CSRF","Toda chamada à API passa pelo BFF: mais um serviço a operar"],x:["Componente BFF no backend","Login só no shell"]}]}
+];
+const PRE={rec:{comp:"nf",leg:"grad",ver:"pm",cod:"dom",ds:"hib",car:"lazy",seg:"bff"},simples:{comp:"mm",leg:"grad",ver:"uni",cod:"nx",ds:"prime",car:"lazy",seg:"bff"},autonomia:{comp:"ss",leg:"keep",ver:"pm",cod:"poly",ds:"none",car:"keep",seg:"tok"},barato:{comp:"mon",leg:"keep",ver:"uni",cod:"cli",ds:"prime",car:"all",seg:"tok"}};
+const LBL={r:"Recomendado",c:"Avaliar na PoC",o:"Possível",w:"Desaconselhado"};
+const KEY="portal-sim-v4";
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!D.every(d=>d.o.some(o=>o.id===S[d.id])))S={...PRE.rec};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const opt=(d,id)=>D.find(x=>x.id===d).o.find(o=>o.id===id);
+const MFE=["ss","mf","nf"];
+
+function rules(s){
+ const A=[],X=[],P=[],Ex=[];const c=s.comp,mfe=MFE.includes(c),mono=!mfe;
+ const add=(sev,msg,st)=>A.push({sev,msg,st});
+ if(mono&&s.ver==="pm")add("x","Numa aplicação única todos os módulos usam a mesma versão do Angular. Versão por módulo exige microfrontends.",["comp","ver"]);
+ if(mono&&(s.cod==="poly"||s.cod==="dom"))add("x","Um monólito é uma aplicação só: não dá para separar os módulos em repositórios.",["comp","cod"]);
+ if(c==="mm"&&s.cod==="cli")add("a","Sem Nx, as fronteiras entre módulos não são verificadas e o monólito modular vira monólito comum.",["comp","cod"]);
+ if(mfe&&s.ver==="uni")add("a","Há deploy independente, mas a atualização do Angular continua coordenada entre todos os times.",["comp","ver"]);
+ if((c==="nf"||c==="mf")&&s.ver==="pm"){X.push("Módulos expostos como Web Components, para conviver em versões diferentes");}
+ if(c==="ss"&&s.ver==="pm")P.push("Single-SPA já aceita versões diferentes sem adaptação");
+ if(s.ver==="pm"&&s.cod==="nx")add("a","Nx com várias versões do Angular no mesmo repositório exige dependências independentes por módulo, e cada versão do Nx cobre só três versões do Angular.",["ver","cod"]);
+ if(s.ver==="pm"&&s.ds!=="none")X.push("Design System compilado na versão mais antiga em uso, ou publicado por versão");
+ if(s.ver==="pm"&&s.ds==="prime")add("a","PrimeNG só funciona com a mesma versão do Angular: com versão por módulo, o Design System precisa de um build por versão.",["ver","ds"]);
+ if(c==="nf"&&s.ver==="pm")X.push("PoC, critério nº 1: duas versões na mesma tela com rotas, popups, estilos e Design System funcionando");
+ if(mfe&&s.ds==="none")add("x","Microfrontends sem Design System: cada time constrói sua interface e o portal parece vários sistemas.",["comp","ds"]);
+ if(mfe&&s.seg==="tok")add("x","Com vários módulos na mesma página, uma falha de script em qualquer um deles pode expor o token.",["comp","seg"]);
+ if(c==="mon"&&s.car==="all")add("a","O sistema inteiro é baixado no primeiro acesso: carga inicial grande.",["comp","car"]);
+ if(mfe&&s.ver==="pm"&&(s.car==="keep"||s.car==="all"))add("x","Várias versões do Angular abertas ao mesmo tempo somam memória a cada módulo mantido.",["ver","car"]);
+ if((s.cod==="poly"||s.cod==="dom")&&s.ds==="none")add("a","Repositórios separados sem Design System: os padrões visuais divergem rápido.",["cod","ds"]);
+ const L=s.leg;
+ if(s.cod==="nx"&&s.ver==="pm"&&(L==="grad"||L==="opp"))add("a","Submódulos existentes em outra versão do Angular ficam fora do workspace Nx até migrarem: o domínio fica dividido entre repositórios por um tempo.",["cod","leg"]);
+ if(s.cod==="dom"&&mfe&&(L==="grad"||L==="opp"))P.push("Submódulos existentes aparecem no menu do seu domínio antes de migrar");
+ if(L==="rew")add("x","Reescrever tudo contraria a premissa de reaproveitar módulos existentes.",["leg"]);
+ X.push("Inventário dos módulos a reaproveitar e ordem de migração");
+ if(s.ds!=="none"&&L!=="rew")X.push("Aplicar os tokens do Design System nos módulos reaproveitados");
+ if(s.seg==="bff"&&L!=="rew")X.push("Ajustar o login dos módulos reaproveitados para a sessão do shell");
+ if(c==="ss"&&L!=="rew")P.push("Módulos atuais em Single-SPA entram sem adaptação");
+ if(c==="ss"&&L==="rew")add("a","Reescrever tudo para continuar na mesma tecnologia: o custo da reescrita não troca a base.",["comp","leg"]);
+ if((c==="nf"||c==="mf")&&(L==="grad"||L==="opp"))X.push("Módulos atuais embrulhados (Web Component ou iframe) até migrarem");
+ if(c==="nf"&&(L==="grad"||L==="opp"))P.push("Módulos numa versão suportada do Angular podem adotar Native Federation sem trocar de versão antes");
+ if(mono&&(L==="grad"||L==="opp"))add("a","Num monólito, os módulos atuais precisam ser incorporados à aplicação única; a convivência gradual exige iframe ou dois sistemas lado a lado.",["comp","leg"]);
+ if(mono&&L==="keep")add("x","Monólito novo com módulos antigos mantidos à parte: o usuário fica com dois sistemas.",["comp","leg"]);
+ if(L==="keep"&&s.ver==="uni")add("a","A versão única não alcança os módulos mantidos como estão.",["leg","ver"]);
+ if(L==="keep"&&s.seg==="bff")add("a","Módulos que não migram continuam com o login e a segurança antigos.",["leg","seg"]);
+ if(L==="keep"&&s.ds!=="none")add("a","O Design System novo não chega aos módulos mantidos como estão: a aparência fica dividida.",["leg","ds"]);
+ if(mfe)X.push("Testes de contrato entre o shell e os módulos","Telemetria de erros por módulo e versão");
+ return {A,X,P};
+}
+const RU={ss:"Entram como estão. O custo fica no build webpack, declarado obsoleto pelo Angular, e na atualização de versão, que continua pendente.",nf:"Entram embrulhados no shell (Web Component) ou migram o build para Native Federation com o gerador oficial. Módulos numa versão do Angular sem suporte entram isolados até atualizar.",mf:"Precisam ser adaptados para Module Federation (configuração de webpack) ou embrulhados no shell.",mm:"O código precisa ser incorporado à aplicação única, na mesma versão do Angular e sem o orquestrador atual.",mon:"O código precisa ser incorporado à aplicação única, na mesma versão do Angular e sem o orquestrador atual."};
+function reuse(s){
+ if(s.leg==="rew")return {t:lvl("Não se aplica","b"),l:["Reescrever tudo descarta os módulos que deveriam ser reaproveitados."]};
+ let e={ss:0,nf:1,mf:2,mm:3,mon:3}[s.comp]+(s.ver==="uni"?1:0)-(s.leg==="keep"?1:0);
+ const l=[RU[s.comp]];
+ l.push(s.ver==="uni"?"Com versão única, os módulos reaproveitados também precisam ser atualizados para a versão comum.":"Com versão por módulo, cada módulo reaproveitado segue na sua versão até migrar, dentro do limite de duas versões consecutivas com suporte do Angular.");
+ if(s.leg==="keep")l.push("Sem evoluir, o esforço agora é menor, mas eles ficam fora do padrão novo.");
+ if(s.leg==="opp")l.push("A migração acontece junto com a próxima evolução de cada módulo.");
+ return {t:[lvl("Baixo","g"),lvl("Moderado","m"),lvl("Alto","b"),lvl("Muito alto","b")][Math.max(0,Math.min(e,3))],l};
+}
+function lvl(t,c){return `<span class="lv ${c}">${t}</span>`}
+function profile(s){
+ const c=s.comp,mfe=MFE.includes(c),pm=s.ver==="pm",mono=!mfe;
+ const deploy=mfe?lvl("Sim","g"):lvl("Não","b");
+ const aut=mfe?(pm?lvl("Alta","g"):lvl("Média","m")):(c==="mm"?lvl("Média","m"):lvl("Baixa","b"));
+ const cons=s.ds==="none"?(mfe?lvl("Baixa","b"):lvl("Média","m")):(mfe&&pm?lvl("Média a alta","m"):lvl("Alta","g"));
+ let mem=(c==="ss"||pm&&mfe)?2:1;if(s.car==="all"||s.car==="keep")mem++;if(s.car==="lazy"||s.car==="lastn")mem=Math.max(0,mem-1);
+ const memT=[lvl("Baixo","g"),lvl("Moderado","m"),lvl("Alto","b"),lvl("Muito alto","b")][Math.min(mem,3)];
+ const ali={mon:lvl("Alto","g"),mm:lvl("Alto","g"),nf:lvl("Alto","g"),mf:lvl("Médio","m"),ss:lvl("Baixo","b")}[c];
+ let cx={mon:0,mm:1,nf:2,mf:3,ss:3}[c]+(pm?1:0);
+ const cxT=[lvl("Baixa","g"),lvl("Média","m"),lvl("Média a alta","m"),lvl("Alta","b"),lvl("Muito alta","b")][Math.min(cx,4)];
+ const seg=s.seg==="bff"?lvl("Alta","g"):(mfe?lvl("Baixa","b"):lvl("Média","m"));
+ const L=s.leg;const efT=reuse(s).t;
+ const rk={grad:lvl("Baixo","g"),opp:lvl("Baixo","g"),rew:lvl("Alto","b"),keep:lvl("Médio (dívida)","m")}[L];
+ return [["Deploy independente",deploy],["Autonomia dos times",aut],["Consistência visual",cons],["Consumo de memória",memT],["Alinhado ao Angular atual",ali],["Complexidade de operação",cxT],["Segurança da sessão",seg],["Esforço para reaproveitar módulos",efT],["Risco para a operação atual",rk]];
+}
+const dedup=a=>[...new Set(a)];
+const HOW={
+"comp.mon":["Criar um único workspace Angular com rotas por módulo do ERP","Separar pastas por domínio e definir regras de revisão de código","Montar um pipeline único de build, testes e deploy","Combinar janelas de release entre os times"],
+"comp.mm":["Criar workspace Nx com uma aplicação shell e bibliotecas por domínio","Marcar as bibliotecas com tags (domínio e tipo) e ligar a regra de fronteiras no lint","Carregar cada domínio pela rota (lazy loading)","No CI, construir e testar só o que mudou (nx affected)","Definir um release train com data fixa"],
+"comp.ss":["Criar o root config do single-spa com import map","Adaptar cada módulo Angular com single-spa-angular","Manter o build webpack em cada módulo","Carregar a zone.js uma única vez no shell","Publicar cada módulo e atualizar o import map no deploy"],
+"comp.mf":["Instalar @module-federation/enhanced no shell e nos módulos","Expor o ponto de entrada de cada módulo","Declarar Angular e bibliotecas comuns como compartilhadas (singleton)","O shell lê um manifesto de módulos e carrega cada um pela rota","Um pipeline por módulo, atualizando o manifesto no deploy"],
+"comp.nf":["Criar o shell com @angular-architects/native-federation (ng add)","Em cada módulo, rodar o schematic de init como remote","Manter um manifesto com a URL de cada módulo","Compartilhar Angular e bibliotecas comuns (shareAll)","Carregar cada módulo pela rota com loadRemoteModule","Com versões diferentes do Angular, expor o módulo como Web Component"],
+"leg.grad":["Listar os módulos a reaproveitar e priorizar por valor de negócio","Criar no shell um adaptador que monta o módulo atual (Web Component ou iframe)","Registrar cada módulo atual no manifesto e no menu do shell","Migrar um módulo por vez para o padrão novo","Retirar o adaptador quando o último módulo migrar"],
+"leg.opp":["Usar o mesmo adaptador da convivência gradual","Incluir a migração no escopo da próxima demanda de cada módulo","Acompanhar a lista de módulos ainda não migrados","Definir data limite para migrar os que sobrarem"],
+"leg.rew":["Congelar evoluções nos módulos atuais","Levantar regras de negócio e telas existentes","Reconstruir no padrão novo e testar paridade","Trocar tudo de uma vez"],
+"leg.keep":["Montar os módulos atuais no shell com um adaptador","Manter os builds e pipelines atuais","Planejar ao menos as atualizações de segurança e de versão"],
+"ver.uni":["Nomear um dono da plataforma","Agendar uma janela anual de atualização, depois da primeira minor da nova versão","Rodar ng update em todos os módulos e bibliotecas juntos","Testar o portal integrado antes de publicar"],
+"ver.pm":["Fixar a regra: no máximo duas versões consecutivas com suporte","Compilar as bibliotecas comuns na versão mais antiga em uso","Expor cada módulo como Web Component com estilos isolados","Registrar no manifesto a versão de cada módulo","Dar prazo para módulos em versão sem suporte atualizarem"],
+"cod.dom":["Criar o repositório de plataforma (shell, Design System, bibliotecas)","Criar um repositório por domínio de negócio, como Financeiro","Separar os submódulos do domínio em pastas ou bibliotecas (Nx opcional)","Publicar as bibliotecas da plataforma com versionamento semântico","Ter um gerador padrão para novos domínios"],
+"cod.nx":["Criar o workspace Nx com aplicações e bibliotecas","Definir tags por domínio e tipo e a regra de fronteiras","Configurar o CI com nx affected","Atualizar com nx migrate"],
+"cod.poly":["Repositório de plataforma com shell e bibliotecas","Gerador (template versionado) para cada novo submódulo","Renovate ou Dependabot para atualizar dependências","Checklist de padrões no pull request"],
+"cod.cli":["Criar os projetos com Angular CLI","Documentar as regras de dependência e revisar manualmente"],
+"ds.none":["Nada a construir agora","Aceitar diferenças visuais entre módulos"],
+"ds.mat":["Instalar Angular Material e CDK","Criar tema próprio com tokens de cor, tipografia e densidade","Construir componentes extras para grids e formulários densos","Documentar no Storybook"],
+"ds.prime":["Avaliar a licença das versões atuais e orçar","Configurar o tema por tokens (preset próprio)","Criar wrappers dos componentes mais usados","Planejar a atualização junto com o Angular"],
+"ds.hl":["Definir tokens de cor, tipografia, espaço e densidade","Construir componentes sobre o Angular CDK (overlay, acessibilidade, tabela)","Testes de acessibilidade e de regressão visual","Storybook como catálogo","Publicar a biblioteca compilada na versão mais antiga em uso"],
+"ds.hib":["Definir tokens próprios de cor, tipografia e espaço","Escolher uma base pronta e aplicar os tokens","Criar wrappers próprios para não expor a base aos módulos","Storybook e guia de uso","Publicar compilado na versão mais antiga em uso"],
+"car.all":["Pré-carregar todos os módulos no login","Medir memória e tempo de entrada"],
+"car.keep":["Não desmontar o módulo ao sair da rota","Definir um limite de módulos por usuário"],
+"car.lazy":["Carregar cada módulo pela rota do shell","Desmontar o módulo ao sair","Budgets de tamanho no build de cada módulo","Medir Web Vitals e memória em produção"],
+"car.lastn":["Começar com carregamento sob demanda","Manter em cache os N últimos módulos montados","Escolher N medindo memória real","Desmontar o mais antigo ao passar de N"],
+"seg.tok":["Biblioteca OIDC com code flow e PKCE no shell","Guardar tokens só em memória","CSP rígida, sem unsafe-inline","Repassar o acesso aos módulos por contrato"],
+"seg.bff":["Backend cria o BFF com login OIDC e sessão em cookie HttpOnly e SameSite","O shell faz login e lê o usuário por uma rota do BFF","As chamadas dos módulos passam pelo BFF com o cookie","Proteção CSRF (cookie SameSite e cabeçalho)","Logout e expiração centralizados"]
+};
+let NOTES={dec:{},geral:""};
+let ME=null,SHARED={comments:[],results:[]},LOADED=false,ntTimer=null,ntEditing=false;
+const DRAFT={},KDRAFT={},RDRAFT={};let REPLYING=null;
+const KINDS=[["pergunta","Pergunta"],["sugestao","Sugestão"],["informacao","Informação"],["comentario","Comentário"]];
+const KN=Object.fromEntries(KINDS);
+const saveNotes=()=>{if(!ME||!ME.admin)return;ntEditing=true;clearTimeout(ntTimer);ntTimer=setTimeout(async()=>{try{await api("PUT","/api/notes",NOTES);}catch(e){say(e.message||"Não foi possível salvar a anotação")}ntEditing=false},900)};
+async function api(method,url,body){
+ const r=await fetch(url,{method,credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+ if(r.status===401){location.href="/entrar";throw new Error("Sessão expirada")}
+ let d=null;try{d=await r.json()}catch(e){}
+ if(!r.ok)throw new Error((d&&d.error)||"Falha ao falar com o servidor");
+ return d;
+}
+const strip=s=>String(s).replace(/<[^>]+>/g,"");
+const DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data],{type:filename.endsWith(".svg")?"image/svg+xml":"text/plain"});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}};
+/* ---------- modal ---------- */
+const MD=document.getElementById('modal'),MB=document.getElementById('mbody');
+let lastFocus=null;
+function openModal(html,wide){lastFocus=document.activeElement;MB.innerHTML=html;MD.classList.toggle('wide',!!wide);MD.hidden=false;document.body.style.overflow='hidden';MD.querySelector('.mclose')?.focus()}
+function closeModal(){MD.hidden=true;MB.innerHTML='';document.body.style.overflow='';lastFocus?.focus?.()}
+function howHtml(did,oid){
+ const d=D.find(x=>x.id===did),o=opt(did,oid),h=HOW[did+"."+oid]||[];
+ return `<div class="mh"><div><span class="note">${esc(d.k)}</span><h2>Como fazer: ${esc(o.n)}</h2></div><button class="mclose" aria-label="Fechar">×</button></div>
+<p class="dq" style="margin:0 0 12px">${esc(o.d)}</p><ol class="steps">${h.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+<h3 class="x" style="font-size:14px;margin:14px 0 6px">O que precisamos ter</h3><ul class="mul">${o.x.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+<div class="tools"><button class="pickhow" data-d="${did}" data-o="${oid}">${S[did]===oid?"Opção já escolhida":"Escolher esta opção"}</button></div>`;
+}
+/* ---------- result model ---------- */
+const STY={
+ title:{f:"none",s:"none",t:"#14181f"},sub:{f:"none",s:"none",t:"#5a6472"},
+ prem:{f:"#14181f",s:"#14181f",t:"#ffffff",r:16},
+ r:{f:"#1f4e9c",s:"#1f4e9c",t:"#ffffff"},c:{f:"#ffffff",s:"#1f4e9c",t:"#14181f",d:1},o:{f:"#ffffff",s:"#14181f",t:"#14181f"},w:{f:"#f3f3f3",s:"#9aa1aa",t:"#4a525c",d:1},
+ pos:{f:"#eef7f0",s:"#1b6b34",t:"#14181f",h:"#1b6b34"},neg:{f:"#fbefed",s:"#a3261a",t:"#14181f",h:"#a3261a"},need:{f:"#edf2fa",s:"#1f4e9c",t:"#14181f",h:"#1f4e9c"},
+ note:{f:"#fff6df",s:"#9a6b00",t:"#14181f",h:"#7a5300"},gray:{f:"#f3f5f8",s:"#c3cad3",t:"#14181f",h:"#14181f"}
+};
+const CW=6.5,LH=16;
+function wrap(t,w,size){const max=Math.max(8,Math.floor((w-24)/(CW*(size||12.5)/12.5)));const out=[];let line="";for(const word of String(t).split(/\s+/)){if(!word)continue;if((line+" "+word).trim().length>max&&line){out.push(line);line=word}else line=(line+" "+word).trim()}if(line)out.push(line);return out.length?out:[""]}
+function boxH(rows,w){return 22+rows.reduce((a,r)=>a+wrap(r.t,w,r.s).length*((r.s||12.5)>14?20:LH)+(r.gap||0),0)}
+function buildModel(){
+ const os=D.map(d=>opt(d.id,S[d.id])),R=rules(S),W=1240,sh=[],ed=[];
+ const add=(x,y,w,h,k,rows)=>{sh.push({x,y,w,h,k,rows});return sh.length-1};
+ const nx=R.A.filter(a=>a.sev==="x").length;
+ const today=RDATE?new Date(RDATE):new Date();const dt=today.toLocaleDateString('pt-BR');
+ let y=20;
+ add(20,y,W-40,40,"title",[{t:"Caminho escolhido para o portal ERP",b:1,s:24}]);y+=42;
+ add(20,y,W-40,24,"sub",[{t:(nx?`Cenário com ${nx} conflito${nx>1?"s":""}`:"Cenário sem conflitos")+` · gerado em ${dt} no simulador`,s:13}]);y+=34;
+ add(20,y,620,34,"prem",[{t:"Premissa: alguns módulos existentes serão reaproveitados",b:1,s:13}]);y+=56;
+ const LW=230,C1=20+LW+34,G=12,colW=Math.floor((W-20-C1-2*G)/3);
+ let prev=null;
+ D.forEach((d,i)=>{
+  const o=os[i];
+  const L=[{t:`${i+1}. ${d.k}`,s:12},{t:o.n,b:1,s:15,gap:2},{t:LBL[o.v],s:12,i:1}];
+  const P=[{t:"Pontos positivos",b:1,h:1}].concat(o.p.map(x=>({t:"• "+x})));
+  const N=[{t:"Onde esbarra",b:1,h:1}].concat(o.e.map(x=>({t:"• "+x})));
+  const X=[{t:"Precisamos de",b:1,h:1}].concat(o.x.map(x=>({t:"• "+x})));
+  const h=Math.max(boxH(L,LW),boxH(P,colW),boxH(N,colW),boxH(X,colW),84);
+  const id=add(20,y,LW,h,o.v,L);
+  add(C1,y,colW,h,"pos",P);add(C1+colW+G,y,colW,h,"neg",N);add(C1+2*(colW+G),y,colW,h,"need",X);
+  if(prev!==null)ed.push([prev,id]);prev=id;
+  let hh=h;const nt=(NOTES.dec[d.id]||"").trim();
+  if(nt){const NR=[{t:"Anotação",b:1,h:1},{t:nt}];const w=W-20-C1;const h2=boxH(NR,w);add(C1,y+h+8,w,h2,"note",NR);hh+=8+h2}
+  y+=hh+26;
+ });
+ const half=Math.floor((W-40-16)/2);
+ const RU0=reuse(S);
+ const RR=[{t:"Reaproveitar os módulos existentes",b:1,h:1},{t:"Esforço: "+strip(RU0.t),b:1}].concat(RU0.l.map(x=>({t:"• "+x})));
+ const AL=R.A.length?[{t:"Alertas da combinação",b:1,h:1}].concat(R.A.map(a=>({t:`• ${a.sev==="x"?"Conflito":"Atenção"}: ${a.msg}`}))):[{t:"Alertas da combinação",b:1,h:1},{t:"Nenhum conflito entre as escolhas."}];
+ let h=Math.max(boxH(RR,half),boxH(AL,half));
+ add(20,y,half,h,"note",RR);add(20+half+16,y,half,h,R.A.length?"neg":"pos",AL);y+=h+16;
+ const PF=[{t:"Perfil do cenário",b:1,h:1}].concat(profile(S).map(r=>({t:`${r[0]}: ${strip(r[1])}`})));
+ const g=(NOTES.geral||"").trim();
+ const GN=[{t:"Anotações gerais",b:1,h:1},{t:g||"Sem anotações gerais."}];
+ h=Math.max(boxH(PF,half),boxH(GN,half));
+ add(20,y,half,h,"gray",PF);add(20+half+16,y,half,h,"note",GN);y+=h+20;
+ return {W,H:y,sh,ed};
+}
+const X=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+function toSVG(m,withContent){
+ let o="";
+ for(const b of m.sh){const st=STY[b.k];
+  if(st.f!=="none")o+=`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${st.r||5}" fill="${st.f}" stroke="${st.s}" stroke-width="${st.d?2:1.3}"${st.d?' stroke-dasharray="6 4"':''}/>`;
+  let ty=b.y+(b.k==="title"?28:b.k==="sub"?16:b.k==="prem"?22:22);
+  const pad=b.k==="title"||b.k==="sub"?0:12;
+  for(const r of b.rows){const size=r.s||12.5;const lh=size>14?20:LH;
+   for(const ln of wrap(r.t,b.w-(pad?0:-24),size)){o+=`<text x="${b.x+pad}" y="${ty}" font-size="${size}" font-weight="${r.b?700:400}"${r.i?' font-style="italic"':''} fill="${r.h&&st.h?st.h:st.t}">${X(ln)}</text>`;ty+=lh}
+   ty+=r.gap||0}
+ }
+ for(const [a,c] of m.ed){const A=m.sh[a],B=m.sh[c];const x=A.x+A.w/2;o+=`<line x1="${x}" y1="${A.y+A.h}" x2="${x}" y2="${B.y-3}" stroke="#1f4e9c" stroke-width="2.5" marker-end="url(#ar)"/>`}
+ const content=withContent?` content="${X(toDrawio(m))}"`:"";
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.W} ${m.H}" width="${m.W}" height="${m.H}" font-family="Arial, Helvetica, sans-serif"${content}><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1f4e9c"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>${o}</svg>`;
+}
+function toDrawio(m){
+ let cells="",n=2;
+ const ids=[];
+ for(const b of m.sh){const st=STY[b.k];const id="c"+(++n);ids.push(id);
+  const val=b.rows.map(r=>{let t=X(r.t);if(r.b)t=`<b>${t}</b>`;if(r.i)t=`<i>${t}</i>`;if(r.s&&r.s!==12.5)t=`<span style="font-size:${r.s}px">${t}</span>`;if(r.h&&st.h)t=`<font color="${st.h}">${t}</font>`;return t}).join("<br>");
+  const style=(b.k==="title"||b.k==="sub")?`text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=${st.t};fontSize=12;`:`rounded=1;arcSize=${b.k==="prem"?50:4};whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=10;fontSize=12;fillColor=${st.f};strokeColor=${st.s};fontColor=${st.t};${st.d?"dashed=1;strokeWidth=2;":""}`;
+  cells+=`<mxCell id="${id}" value="${X(val)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" as="geometry"/></mxCell>`}
+ for(const [a,c] of m.ed){cells+=`<mxCell id="c${++n}" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;strokeColor=#1f4e9c;strokeWidth=2.5;" edge="1" parent="1" source="${ids[a]}" target="${ids[c]}"><mxGeometry relative="1" as="geometry"/></mxCell>`}
+ return `<mxfile host="app.diagrams.net" agent="Simulador de caminhos"><diagram name="Caminho escolhido" id="caminho"><mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="${Math.max(1169,m.H+40)}" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`;
+}
+let MODEL=null,RDATE=null,VIEWING=null;
+function validState(st){return st&&D.every(d=>typeof st[d.id]==="string"&&d.o.some(o=>o.id===st[d.id]))}
+function withState(st,nt,at,fn){const s0=S,n0=NOTES;S=st;NOTES={dec:{...(nt&&nt.dec||{})},geral:(nt&&nt.geral)||""};RDATE=at||null;try{return fn()}finally{S=s0;NOTES=n0;RDATE=null}}
+function openSaved(id){
+ const r=SHARED.results.find(x=>x.id===id);if(!r)return;
+ if(!validState(r.state)){say("Este resultado usa opções que não existem mais");return}
+ VIEWING=r;MODEL=withState(r.state,r.notes,r.at,buildModel);
+ const sum=withState(r.state,r.notes,r.at,summary);
+ openModal(`<div class="mh"><div><span class="note">Resultado salvo · ${esc(new Date(r.at).toLocaleString('pt-BR'))}</span><h2>${esc(r.title||"Caminho escolhido")}</h2></div><button class="mclose" aria-label="Fechar">×</button></div>
+<div class="tools rtools"><button id="dlsvg">Baixar para o draw.io (.svg editável)</button><button id="dlpng">Baixar imagem (.png)</button><button id="cpxml">Copiar código do draw.io</button><button id="cpsum2">Copiar resumo em texto</button><button class="adm" id="loadres" data-id="${esc(r.id)}">Abrir este cenário no simulador</button></div>
+<div class="rview">${toSVG(MODEL,false)}</div>`,true);
+ MB.dataset.sum=sum;
+}
+function openResult(){
+ VIEWING=null;MODEL=buildModel();
+ openModal(`<div class="mh"><div><span class="note">Resultado do cenário</span><h2>Diagrama do caminho escolhido</h2></div><button class="mclose" aria-label="Fechar">×</button></div>
+<p class="note" style="margin:0 0 10px">Inclui as anotações. A imagem .svg abre editável no draw.io (Arquivo › Abrir).</p>
+<div class="tools rtools adm"><input class="rtitle" id="rtitle" maxlength="120" placeholder="Título (ex.: Proposta para o comitê)" aria-label="Título do resultado"><button class="gen" id="saveres">Salvar para o time</button></div>
+<div class="tools rtools"><button id="dlsvg">Baixar para o draw.io (.svg editável)</button><button id="dlpng">Baixar imagem (.png)</button><button id="cpxml">Copiar código do draw.io</button><button id="cpsum">Copiar resumo em texto</button></div>
+<div class="rview">${toSVG(MODEL,false)}</div>`,true);
+}
+function pngBlob(svg,w,h){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));img.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.scale(2,2);x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej(new Error("png")),"image/png")};img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("img"))};img.src=url})}
+async function save(name,data){
+ if(!DL){say("Download indisponível aqui; use copiar");return}
+ try{await DL.save({filename:name,data});say("Arquivo enviado para download")}
+ catch(err){const c=err&&err.code;if(c==="declined")say("Download cancelado");else if(c==="rate_limited")say("Aguarde um instante e tente de novo");else if(c==="host_unavailable")say("Abra no navegador do computador para baixar");else say("Não foi possível baixar aqui; use copiar")}
+}
+
+function noteBlock(id,k){
+ const v=id==="geral"?NOTES.geral:NOTES.dec[id];
+ if(ME&&ME.admin)return `<label class="ntl" for="nt-${id}"${id==="geral"?' style="font-size:14px;color:var(--ink)"':''}>${id==="geral"?"Anotações gerais (aparecem no resultado)":"Sua anotação sobre "+esc(k.toLowerCase())+" (aparece no resultado)"}</label><textarea class="nt" id="nt-${id}" data-note="${id}" rows="${id==="geral"?3:2}" maxlength="${id==="geral"?4000:2000}" placeholder="Visível para todos; só você edita">${esc(v||"")}</textarea>`;
+ return (v||"").trim()?`<div class="ro"><b>Anotação do administrador</b>${esc(v)}</div>`:"";
+}
+function cmBlock(id){
+ return `<div class="cm" data-cm="${id}"><p class="cmh" id="cmh-${id}">Comentários</p><ul class="cml" id="cml-${id}"></ul>${ME?`<div class="cmf"><select id="cmk-${id}" aria-label="Tipo">${KINDS.map(k=>`<option value="${k[0]}"${(KDRAFT[id]||"pergunta")===k[0]?" selected":""}>${k[1]}</option>`).join("")}</select><textarea class="nt" id="cmt-${id}" data-draft="${id}" rows="1" maxlength="2000" placeholder="${id==="geral"?"Pergunta, sugestão ou informação sobre o cenário":"Pergunta, sugestão ou informação sobre esta decisão"}" aria-label="Novo comentário">${esc(DRAFT[id]||"")}</textarea><button data-post="${id}">Comentar</button></div>`:""}</div>`;
+}
+function renderComments(){
+ const by={};for(const c of SHARED.comments)(by[c.dec]=by[c.dec]||[]).push(c);
+ for(const id of D.map(d=>d.id).concat("geral")){
+  const ul=document.getElementById("cml-"+id),h=document.getElementById("cmh-"+id);if(!ul)continue;
+  const L=by[id]||[];const op=L.filter(c=>!c.resolved).length;h.textContent=L.length?`Comentários (${L.length}${op&&op<L.length?`, ${op} em aberto`:""})`:(LOADED?"Comentários":"Comentários (carregando…)");
+  ul.innerHTML=L.map(c=>{let on="";if(c.opt&&id!=="geral"){const o=D.find(d=>d.id===id).o.find(o=>o.id===c.opt);if(o)on=o.n}
+   const adm=ME&&ME.admin;
+   const acts=[adm?`<button data-reply="${esc(c.id)}">${c.reply?"Editar resposta":"Responder"}</button>`:"",adm?`<button data-resolve="${esc(c.id)}" data-v="${c.resolved?0:1}">${c.resolved?"Reabrir":"Resolver"}</button>`:"",(c.mine||adm)?`<button class="del" data-delc="${esc(c.id)}">Apagar</button>`:""].join("");
+   const kind=KN[c.kind]?`<span class="kind ${esc(c.kind)}">${KN[c.kind]}</span>`:"";
+   const rf=(adm&&REPLYING===c.id)?`<div class="rf"><textarea class="nt" id="rt-${esc(c.id)}" data-rdraft="${esc(c.id)}" rows="2" maxlength="2000" placeholder="Sua resposta" aria-label="Resposta">${esc(RDRAFT[c.id]!=null?RDRAFT[c.id]:(c.reply||""))}</textarea><div class="row"><label><input type="checkbox" id="rr-${esc(c.id)}" checked> Marcar como resolvido</label><button data-sendreply="${esc(c.id)}">Enviar resposta</button><button data-cancelreply="1">Cancelar</button></div></div>`:"";
+   return `<li class="${c.resolved?"done":""}"><div class="meta"><b${c.email?` title="${esc(c.email)}"`:""}>${c.mine?"Você":esc(c.name||"Alguém")}</b>${kind}${c.resolved?'<span class="res">Resolvido</span>':""}<span>${esc(new Date(c.at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))}</span>${on?`<span>· olhando: ${esc(on)}</span>`:""}<span class="acts">${acts}</span></div><div class="txt">${esc(c.text)}</div>${c.reply?`<div class="rep"><b>Resposta de ${esc(c.replyBy||"administrador")}</b>${esc(c.reply)}</div>`:""}${rf}</li>`}).join("");
+ }
+}
+function renderSaved(){
+ const el=document.getElementById("saved");if(!el)return;
+ if(!LOADED){return}
+ const as=document.getElementById("admsum");if(as){const C=SHARED.comments,o=C.filter(c=>!c.resolved);as.textContent=`Contribuições do time: ${C.length} no total, ${o.length} em aberto (${o.filter(c=>c.kind==="pergunta").length} perguntas, ${o.filter(c=>c.kind==="sugestao").length} sugestões, ${o.filter(c=>c.kind==="informacao").length} informações).`}
+ if(!SHARED.results.length){el.innerHTML=`<div class="off">Nenhum resultado salvo ainda.${ME&&ME.admin?" Use “Gerar resultado” e depois “Salvar para o time”.":""}</div>`;return}
+ el.innerHTML=SHARED.results.map(r=>{const ok=validState(r.state);const path=ok?D.map(d=>opt(d.id,r.state[d.id]).n).join(" → "):"Cenário com opções antigas";
+  return `<div class="it"><div class="tt"><b>${esc(r.title||"Caminho escolhido")}</b><span>${esc(new Date(r.at).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}))} · ${esc(path)}</span></div><button data-view="${esc(r.id)}"${ok?"":" disabled"}>Ver diagrama</button><button class="adm danger" data-delr="${esc(r.id)}">Apagar</button></div>`}).join("");
+}
+function renderAcct(){
+ const el=document.getElementById("acct");
+ if(!ME){el.textContent="";return}
+ el.innerHTML=`${ME.image&&/^https:\/\//.test(ME.image)?`<img src="${esc(ME.image)}" alt="" referrerpolicy="no-referrer">`:""}<span>Entrou como <b>${esc(ME.name)}</b></span>${ME.admin?'<span class="badge">Administrador</span>':""}<button id="logout">Sair</button>`;
+}
+async function refresh(){
+ try{const d=await api("GET","/api/state");
+  const wasAdmin=ME&&ME.admin;ME=d.me;document.body.classList.toggle("is-admin",!!ME.admin);
+  SHARED={comments:d.comments||[],results:d.results||[]};
+  const firstLoad=!LOADED;LOADED=true;
+  if(!ntEditing){NOTES={dec:{...((d.notes&&d.notes.dec)||{})},geral:(d.notes&&d.notes.geral)||""}}
+  renderAcct();
+  if(firstLoad||wasAdmin!==ME.admin)render(false);else{if(!(document.activeElement&&document.activeElement.dataset&&(document.activeElement.dataset.rdraft||document.activeElement.dataset.draft)))renderComments();if(!ntEditing&&!(document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.note))syncNotes()}
+  renderSaved();
+ }catch(e){if(!LOADED){document.getElementById("saved").innerHTML=`<div class="off">${esc(e.message||"Não foi possível carregar")}. Recarregue a página.</div>`}}
+}
+function syncNotes(){
+ if(ME&&ME.admin)return;
+ for(const d of D){const box=document.getElementById("d-"+d.id);if(!box)continue;const cur=box.querySelector(".ro");const html=noteBlock(d.id,d.k);if(cur)cur.remove();if(html){const cm=box.querySelector(".cm");cm.insertAdjacentHTML("beforebegin",html)}}
+ const p=document.getElementById("panel");if(p){const cur=p.querySelector(".ro");const html=noteBlock("geral","");if(cur)cur.remove();if(html){const cm=p.querySelector('.cm[data-cm="geral"]');cm&&cm.insertAdjacentHTML("beforebegin",html)}}
+}
+const armed=new Map();
+function confirmTwice(btn,label){const k=btn;if(armed.get(k)){armed.delete(k);return true}armed.set(k,1);const t=btn.textContent;btn.textContent=label;setTimeout(()=>{if(armed.get(k)){armed.delete(k);btn.textContent=t}},4000);return false}
+async function logout(){try{const c=await (await fetch("/api/auth/csrf",{credentials:"same-origin"})).json();const f=document.createElement("form");f.method="post";f.action="/api/auth/signout";f.innerHTML=`<input type="hidden" name="csrfToken" value="${esc(c.csrfToken)}"><input type="hidden" name="callbackUrl" value="/entrar">`;document.body.appendChild(f);f.submit()}catch(e){say("Não foi possível sair agora")}}
+
+/* ---------- organização dos módulos (muda com as escolhas) ---------- */
+const DOMS=[
+ ["cad","CAD","Cadastros",["Empresas, Usuários e Vendedores","Clientes e Fornecedores","Complementares"]],
+ ["cmp","CMP","Compras",["Cadastros","Gestão de Estoque","Pedidos e Cotações","Recepção e Entrada","Precificação","Transferência","Gestão Comercial","Consultoria"]],
+ ["vnd","VND","Vendas",["Operações","Logística e Expedição","Contratos e Serviços","Gestão","Gerencial","Controladoria","Call Center"]],
+ ["fin","FIN","Financeiro",["Cadastros","Tesouraria e Caixa","Gestão Bancária","Gestão de Crédito","Gestão Financeira"]],
+ ["int","INT","BI / CRM",["BI CISS","CRM","POC Store"]],
+ ["ctf","CTF","Contábil / Fiscal",["Controladoria","Fiscal e SPED","Cadastro"]],
+ ["utl","UTL","Utilitários",["Reprocessadores","Import / Export","Integrações","Serviços de Sistema","Automação"]]
+];
+const slug=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+let ORGTAB="arq";
+function orgFacts(s){
+ const one=s.comp==="mon"||s.comp==="mm";
+ const tech={mon:"Aplicação Angular única",mm:"Aplicação Angular única, dividida por domínio (Nx)",ss:"Single-SPA (root config + SystemJS)",mf:"Angular + Module Federation (webpack/Rspack)",nf:"Angular + Native Federation"}[s.comp];
+ const ver=s.ver==="pm"?(one?"uma versão do Angular para tudo (a composição não permite mais de uma)":"cada submódulo com a própria versão do Angular"):"mesma versão do Angular em todos";
+ const how=one?"pastas/bibliotecas dentro da mesma aplicação":(s.comp==="ss"?"aplicações Single-SPA":(s.ver==="pm"?"Web Components carregados em execução":"módulos remotos carregados em execução"));
+ const car={all:"todos carregados no login",keep:"abertos ficam montados",lazy:"carregados sob demanda",lastn:"mantém só os últimos N abertos"}[s.car];
+ const legado={grad:["existente, reaproveitado","entra por adaptador e migra depois"],opp:["existente, reaproveitado","migra quando mudar"],rew:["reescrito do zero","conflita com a premissa"],keep:["existente, sem evoluir","fica no padrão antigo"]}[s.leg];
+ const ds={none:["Sem Design System","cada módulo com o próprio visual"],mat:["Angular Material + tema próprio","tokens aplicados ao Material"],prime:["PrimeNG + tema por tokens","conferir licença das versões atuais"],hl:["Componentes próprios sobre o CDK","botões, formulários, tabelas, modais"],hib:["Base pronta + wrappers próprios","módulos usam só os wrappers"]}[s.ds];
+ const login=s.seg==="bff"?["Login e sessão","entra pelo BFF; sem token no navegador"]:["Login e sessão","OIDC no navegador, token em memória"];
+ const libs=s.ver==="pm"&&!one?"compiladas na versão mais antiga do Angular em uso":"compiladas na versão única do Angular";
+ const bus=one?["Serviços compartilhados","os módulos usam serviços em memória da mesma aplicação"]:["Barramento de eventos e contratos","única ponte entre módulos: navegar, notificar, contexto mudou, permissões"];
+ return {one,tech,ver,how,car,legado,ds,login,libs,bus};
+}
+function orgSVG(s){
+ const F=orgFacts(s),W=1240,o=[];
+ const T=(x,y,t,sz,wt,fill,anchor,it)=>o.push(`<text x="${x}" y="${y}" font-size="${sz}" font-weight="${wt||400}" fill="${fill}" text-anchor="${anchor||"middle"}"${it?' font-style="italic"':""}>${X(t)}</text>`);
+ const R=(x,y,w,h,fill,stroke,dash,rx)=>o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx||7}" fill="${fill}" stroke="${stroke}" stroke-width="1.4"${dash?' stroke-dasharray="7 5"':""}/>`);
+ const box=(x,y,w,h,title,sub,fill,stroke,tc,sc)=>{R(x,y,w,h,fill,stroke);const L=wrap(sub||"",w,11.5);const top=y+h/2-((L.length)*14)/2+4;T(x+w/2,top,title,12.5,700,tc);L.forEach((l,i)=>T(x+w/2,top+16+i*14,l,11.5,400,sc))};
+ const A=(pts,label,lx,ly,anchor)=>{o.push(`<polyline points="${pts}" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#oar)"/>`);if(label)o.push(`<text x="${lx}" y="${ly}" font-size="12" font-weight="600" fill="#334155" text-anchor="${anchor||"start"}" paint-order="stroke" stroke="#fff" stroke-width="4">${X(label)}</text>`)};
+ const MW=900;
+ // usuário
+ o.push(`<rect x="${MW/2-110+20}" y="16" width="220" height="52" rx="26" fill="#0B3D6B"/>`);T(MW/2+20,38,"Usuário do ERP",13,700,"#fff");T(MW/2+20,55,"acessa pelo navegador",11.5,400,"#CFE0F2");
+ // shell
+ const sy=100,sh=300;R(20,sy,MW,sh,"#E9F1FB","#1F5FA8");
+ T(MW/2+20,sy+26,F.one?"Portal (aplicação única)":"Shell do portal (host)",15,700,"#0E2F57");T(MW/2+20,sy+44,"["+F.tech+"]",12,400,"#3B5B80","middle",1);
+ const items=[F.login,["Layout","cabeçalho, menu lateral, área de conteúdo"],["Menu e navegação","pelas permissões e pelo catálogo"],["Busca global","rotinas, favoritos e histórico"],["Notificações","central única para todos os módulos"],["Empresa e filial","troca avisa todos os módulos"],["Preferências","tema, idioma, favoritos"],["Roteamento e carga",F.car]];
+ const bw=(MW-40-3*10)/4;items.forEach((it,i)=>{const c=i%4,r=Math.floor(i/4);box(30+c*(bw+10),sy+58+r*78,bw,68,it[0],it[1],"#fff","#1F5FA8","#0E2F57","#4A6385")});
+ box(30,sy+58+2*78,MW-20,52,F.bus[0],F.bus[1],"#fff","#1F5FA8","#0E2F57","#4A6385");
+ // direita
+ const RX=MW+50,RW=W-RX-20;
+ box(RX,120,RW,96,"Central de Apps",F.one?"permissões e menu por cliente (módulos já vêm no build)":"manifesto por cliente: módulos liberados, endereço e tipo","#F1F2F4","#6B7280","#1F2937","#4B5563");
+ if(s.seg==="bff")box(RX,250,RW,96,"BFF","login/SSO, sessão em cookie HttpOnly, repassa as chamadas","#F1F2F4","#6B7280","#1F2937","#4B5563");
+ else box(RX,250,RW,96,"Servidor de identidade","OIDC; o navegador guarda o token e chama as APIs","#FBF0EE","#A3261A","#1F2937","#7A2A20");
+ box(RX,380,RW,80,"APIs do ERP","regras de negócio e dados","#F1F2F4","#6B7280","#1F2937","#4B5563");
+ // domínios
+ const dy=sy+sh+60;const cw=(MW-20-6*8)/7;let maxH=0;
+ const colH=DOMS.map(d=>d[3].reduce((a,n)=>a+(d[0]==="fin"&&n==="Gestão Bancária"?102:Math.max(34,14+wrap(n,cw,11).slice(0,3).length*12)+6),0));
+ const dh=58+50+Math.max(...colH)+16;
+ R(20,dy,MW,dh,"#F2F8F7","#0F6E6A",1,10);
+ T(34,dy+24,F.one?"Domínios do ERP (dentro da mesma aplicação)":"Domínios do ERP (agrupadores no menu)",14.5,700,"#0B4F4C","start");
+ T(34,dy+42,`Submódulos: ${F.how}; ${F.ver}; ${F.car}`,11.5,400,"#3E6E6B","start",1);
+ DOMS.forEach((d,i)=>{const x=30+i*(cw+8);let y=dy+56;
+  R(x,y,cw,44,"#0F6E6A","#0B4F4C");T(x+cw/2,y+19,d[1],13.5,700,"#fff");T(x+cw/2,y+35,d[2],11,400,"#CDEBE8");y+=50;
+  d[3].forEach(n=>{
+   if(d[0]==="fin"&&n==="Gestão Bancária"){R(x,y,cw,96,"#fff","#8FC4BF");T(x+cw/2,y+15,n,11,700,"#173B39");
+    const bad=s.leg==="rew",kc=bad?["#FBF0EE","#A3261A","#7A2A20"]:["#FFF3D6","#B87A00","#4A3200"];
+    R(x+5,y+24,cw-10,66,kc[0],kc[1]);T(x+cw/2,y+40,"Conciliação",11,700,kc[2]);T(x+cw/2,y+53,"bancária",11,700,kc[2]);
+    wrap(F.legado[0],cw-10,10).slice(0,2).forEach((l,j)=>T(x+cw/2,y+67+j*12,l,10,400,kc[2],"middle",1));y+=102;return}
+   const L=wrap(n,cw,11).slice(0,3);const bh=Math.max(34,10+L.length*12+4);R(x,y,cw,bh,"#fff","#8FC4BF");L.forEach((l,j)=>T(x+cw/2,y+bh/2-(L.length*12)/2+10+j*12,l,11,600,"#173B39"));y+=bh+6});
+ });
+ // plataforma
+ const py=dy+dh+60;R(20,py,MW,130,"#F3EFF9","#5E4596",1,10);
+ T(34,py+24,"Camada de plataforma",14.5,700,"#33215C","start");T(34,py+42,"usada pelo shell e pelos módulos; versionada, sem regra de negócio",11.5,400,"#5B4B7C","start",1);
+ const pl=[["Design tokens","CSS puro: cores, tipografia, espaços"],F.ds,["Libs comuns",F.libs],["Contratos","tipos de eventos e manifesto em TypeScript puro"]];
+ const pw=(MW-20-30)/4;pl.forEach((p,i)=>box(30+i*(pw+10),py+54,pw,64,p[0],p[1],"#fff","#5E4596","#33215C","#5B4B7C"));
+ // legenda
+ const ly=480;R(RX,ly,RW,200,"#fff","#C9CED6");T(RX+12,ly+24,"Como ler",13.5,700,"#1F2937","start");
+ [["#E9F1FB","#1F5FA8","Shell: experiência comum"],["#0F6E6A","#0B4F4C","Domínio: agrupa submódulos"],["#fff","#8FC4BF","Submódulo"],["#FFF3D6","#B87A00","Módulo existente reaproveitado"],["#F3EFF9","#5E4596","Plataforma: Design System e libs"],["#F1F2F4","#6B7280","Backend e serviços"]].forEach((l,i)=>{o.push(`<rect x="${RX+12}" y="${ly+38+i*26}" width="22" height="16" rx="3" fill="${l[0]}" stroke="${l[1]}"/>`);T(RX+42,ly+51+i*26,l[2],11.5,400,"#1F2937","start")});
+ // setas
+ A(`${MW/2+20},68 ${MW/2+20},${sy}`,"usa (HTTPS)",MW/2+30,88);
+ A(`${MW+20},150 ${RX},150`,F.one?"busca permissões":"busca o manifesto",MW+28,140);
+ A(`${MW+20},${sy+150} ${MW+32},${sy+150} ${MW+32},298 ${RX},298`,s.seg==="bff"?"login e dados":"login",MW+28,sy+170);
+ A(`${RX+RW/2},346 ${RX+RW/2},380`,s.seg==="bff"?"repassa":"",RX+RW/2+8,368);
+ A(`200,${sy+sh} 200,${dy}`,F.one?"importa no build":(s.comp==="ss"?"monta a aplicação Single-SPA":"carrega e monta o módulo"),210,sy+sh+34);
+ A(`${MW/2+20},${dy+dh} ${MW/2+20},${py}`,F.one?"importam":"usam (dependência com versão fixa)",MW/2+30,dy+dh+34);
+ const H=py+150;
+ return {W,H,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="IBM Plex Sans, Segoe UI, Arial, sans-serif" role="img" aria-label="Organização dos módulos no caminho escolhido"><defs><marker id="oar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs><rect width="${W}" height="${H}" fill="#fff"/>${o.join("")}</svg>`};
+}
+function repoTree(s){
+ const F=orgFacts(s),L=[],N=[];
+ const leg=s.leg==="rew"?null:(s.leg==="keep"?"módulos existentes, permanentes no padrão antigo":"módulos existentes até migrarem (ex.: conciliação bancária)");
+ const verRepo=s.ver==="pm"?"Uma versão do Angular por repositório":"A mesma versão do Angular em todos, atualizada junto";
+ if(s.cod==="dom"){
+  L.push("portal-erp/  (grupo no GitLab)","├─ plataforma/","│  ├─ shell            shell do portal","│  ├─ design-system    "+F.ds[0],"│  ├─ libs             auth, API, telemetria, i18n","│  └─ contratos        eventos e manifesto (TS puro)","├─ dominios/  (um monorepo por domínio)");
+  DOMS.forEach((d,i)=>{const last=i===DOMS.length-1;L.push(`│  ${last?"└─":"├─"} ${d[0]}  ${d[2]}`);d[3].forEach((n,j)=>L.push(`│  ${last?"   ":"│  "}${j===d[3].length-1?"└─":"├─"} apps/${slug(n)}`))});
+  if(leg)L.push("├─ legado/  "+leg);
+  L.push("└─ templates/  modelo de domínio, de submódulo e pipeline padrão");
+  N.push(verRepo,"Pipeline com rules:changes por pasta: só builda o submódulo que mudou","Tag por submódulo (ex.: fin-gestao-bancaria-v1.4.0) para deploy independente","Mudança de plataforma: um pull request por domínio para atualizar");
+ }else if(s.cod==="nx"){
+  L.push("portal-erp/  (um repositório, Nx)","├─ apps/","│  ├─ shell");
+  if(F.one)L.push("│  └─ (os domínios entram como bibliotecas, não como apps)");
+  else DOMS.forEach(d=>d[3].forEach(n=>L.push(`│  ├─ ${d[0]}-${slug(n)}`)));
+  L.push("├─ libs/","│  ├─ design-system   "+F.ds[0],"│  ├─ contratos","│  ├─ shared/  (auth, API, telemetria)");
+  DOMS.forEach((d,i)=>L.push(`│  ${i===DOMS.length-1?"└─":"├─"} ${d[0]}/  regras e telas do domínio`));
+  if(leg)L.push("├─ legado/  "+leg);
+  L.push("└─ nx.json  tags scope:fin, scope:cmp… e regras de fronteira");
+  N.push("Um único package.json: um Angular para o repositório inteiro","nx affected: build e teste só do que mudou","Regras de fronteira (enforce-module-boundaries) por tag de domínio");
+  if(s.ver==="pm")N.push("Atenção: versão por módulo não cabe num único repositório Nx");
+ }else if(s.cod==="poly"){
+  L.push("portal-erp/  (grupo no GitLab)","├─ plataforma/","│  ├─ shell","│  ├─ design-system    "+F.ds[0],"│  ├─ libs","│  └─ contratos","├─ modulos/  (um repositório por submódulo)");
+  const all=DOMS.flatMap(d=>d[3].map(n=>`${d[0]}-${slug(n)}`));all.forEach((r,i)=>L.push(`│  ${i===all.length-1?"└─":"├─"} ${r}`));
+  if(leg)L.push("├─ legado/  "+leg);
+  L.push("└─ templates/");
+  N.push(`${all.length} repositórios de submódulo, cada um com pipeline e versão próprios`,"Bibliotecas comuns publicadas como pacote no registro do GitLab","Atualizar a plataforma exige um pull request em cada repositório");
+ }else{
+  L.push("portal-erp/  (um repositório, Angular CLI)","├─ projects/","│  ├─ shell");
+  DOMS.forEach(d=>L.push(`│  ├─ ${d[0]}  ${d[2]}`));
+  L.push("│  └─ design-system   "+F.ds[0]);
+  if(leg)L.push("├─ legado/  "+leg);
+  L.push("└─ angular.json");
+  N.push("Um Angular para o repositório inteiro","Sem regras de fronteira: revisão manual de dependências","Build sempre completo");
+  if(s.ver==="pm")N.push("Atenção: versão por módulo não cabe num único workspace");
+ }
+ if(F.one)N.push("Deploy único: a composição escolhida junta tudo numa aplicação");
+ return {tree:L.join("\n"),notes:N};
+}
+function renderOrg(){
+ const el=document.getElementById("orgview");if(!el)return;
+ document.querySelectorAll("[data-orgtab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.orgtab===ORGTAB)));
+ if(ORGTAB==="arq"){const g=orgSVG(S);el.innerHTML=`<div class="rview">${g.svg}</div>`}
+ else{const r=repoTree(S);el.innerHTML=`<div class="repo"><pre>${esc(r.tree)}</pre><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></div>`}
+}
+
+function render(flash){
+ const R=rules(S);const bad=new Set(R.A.filter(a=>a.sev==="x").flatMap(a=>a.st));
+ document.getElementById('stations').innerHTML=D.map((d,i)=>{const o=opt(d.id,S[d.id]);return `<button class="st ${o.v}${bad.has(d.id)?" x":""}" data-go="${d.id}" aria-label="${esc(d.k)}: ${esc(o.n)}"><span class="k">${i+1}. ${esc(d.k)}</span><span class="v">${esc(o.n)}</span><span class="t">${LBL[o.v]}</span>${bad.has(d.id)?'<span class="bang" aria-hidden="true">!</span>':''}</button>`}).join('');
+ const os=D.map(d=>opt(d.id,S[d.id]));const nx=R.A.filter(a=>a.sev==="x").length;
+ let vt,vd;
+ if(nx){vt=`Cenário com ${nx} conflito${nx>1?"s":""}`;vd="Algumas escolhas não combinam entre si. Veja os alertas ao lado."}
+ else if(os.every(o=>o.v==="r"||o.v==="c")){vt="Cenário alinhado à recomendação";vd="Nenhum conflito. Itens marcados como avaliar na PoC serão confirmados na prova de conceito."}
+ else if(os.some(o=>o.v==="w")){vt="Cenário viável, com riscos altos";vd="Há escolhas desaconselhadas: confira onde esbarra."}
+ else{vt="Cenário viável";vd="Sem conflitos entre as escolhas."}
+ document.getElementById('verd').innerHTML=`<b style="color:${nx?"var(--red)":"var(--ink)"}">${vt}</b><span class="note" style="font-size:15px">${vd}</span>`;
+ document.getElementById('decs').innerHTML=D.map((d,i)=>`<div class="dec" id="d-${d.id}"><div class="dh"><span class="n">${i+1}</span><h2>${esc(d.k)}</h2></div><p class="dq">${esc(d.q)}</p><div class="ops" role="group" aria-label="${esc(d.k)}">${d.o.map(o=>`<div class="opw"><button class="op" data-d="${d.id}" data-o="${o.id}" aria-pressed="${S[d.id]===o.id}"><span class="on">${esc(o.n)}</span><span class="od">${esc(o.d)}</span><span class="tg ${o.v}">${esc(o.tag)}</span></button><button class="how" data-d="${d.id}" data-o="${o.id}" aria-label="Como fazer: ${esc(o.n)}" title="Como fazer">!</button></div>`).join('')}</div>${noteBlock(d.id,d.k)}${cmBlock(d.id)}</div>`).join('');
+ const li=(items)=>items.map(x=>`<li>${esc(x[0])} <small>(${esc(x[1])})</small></li>`).join('');
+ const pos=os.flatMap((o,i)=>o.p.map(x=>[x,D[i].k])).concat(R.P.map(x=>[x,"combinação"]));
+ const neg=os.flatMap((o,i)=>o.e.map(x=>[x,D[i].k]));
+ const need=dedup(os.flatMap(o=>o.x).concat(R.X));
+ const al=R.A.map(a=>`<div class="${a.sev==="x"?"":"a"}"><b>${a.sev==="x"?"Conflito":"Atenção"}:</b> ${esc(a.msg)}</div>`).join('');
+ document.getElementById('panel').innerHTML=`${al?`<h3 class="n">Alertas da combinação</h3><div class="alerts">${al}</div>`:""}
+<h3 class="m">Reaproveitar os módulos existentes</h3><p style="font-size:14.5px;margin:0 0 4px">Esforço neste caminho: ${reuse(S).t}</p><ul>${reuse(S).l.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+<h3>Perfil do cenário</h3><div class="prof">${profile(S).map(r=>`<span>${r[0]}</span>${r[1]}`).join('')}</div>
+<h3 class="p">Pontos positivos</h3><ul>${li(pos)}</ul>
+<h3 class="n">Onde esbarra</h3><ul>${li(neg)}</ul>
+<h3 class="x">Se escolhermos este caminho, precisamos de</h3><ul>${need.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+${noteBlock("geral","")}${cmBlock("geral")}
+<div class="tools"><button class="gen adm" id="gen2">Gerar resultado</button><button id="copy">Copiar resumo do cenário</button><button id="reset">Voltar ao recomendado</button></div>`;
+ document.querySelectorAll('.pb').forEach(b=>b.classList.toggle('on',D.every(d=>PRE[b.dataset.preset][d.id]===S[d.id])));
+ renderComments();renderOrg();
+ if(flash){const p=document.getElementById('panel');p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash')}
+ try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+}
+function summary(){
+ const R=rules(S);const os=D.map(d=>opt(d.id,S[d.id]));
+ return ["Cenário do portal ERP",...D.map((d,i)=>`${i+1}. ${d.k}: ${os[i].n} (${LBL[os[i].v]})`),"",
+  ...(R.A.length?["Alertas:",...R.A.map(a=>`- ${a.sev==="x"?"Conflito":"Atenção"}: ${a.msg}`),""]:[]),
+  "Perfil:",...profile(S).map(r=>`- ${r[0]}: ${r[1].replace(/<[^>]+>/g,"")}`),"",
+  "Reaproveitar módulos existentes: "+reuse(S).t.replace(/<[^>]+>/g,""),...reuse(S).l.map(x=>"- "+x),"",
+  "Precisamos de:",...dedup(os.flatMap(o=>o.x).concat(R.X)).map(x=>`- ${x}`),
+  ...(D.some(d=>(NOTES.dec[d.id]||"").trim())||(NOTES.geral||"").trim()?["","Anotações:",...D.filter(d=>(NOTES.dec[d.id]||"").trim()).map(d=>`- ${d.k}: ${NOTES.dec[d.id].trim()}`),...((NOTES.geral||"").trim()?[`- Geral: ${NOTES.geral.trim()}`]:[])]:[])].join("\n");
+}
+const toast=document.getElementById('toast');
+const say=t=>{toast.textContent=t;toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),1800)};
+document.addEventListener('click',async e=>{
+ const hw=e.target.closest('.how');if(hw){openModal(howHtml(hw.dataset.d,hw.dataset.o));return}
+ if(e.target.closest('.mclose')||e.target===MD){closeModal();return}
+ const ph=e.target.closest('.pickhow');if(ph){S[ph.dataset.d]=ph.dataset.o;closeModal();render(true);say('Opção escolhida');return}
+ if(e.target.id==='gen1'||e.target.id==='gen2'){if(ME&&ME.admin)openResult();return}
+ if(e.target.id==='logout'){logout();return}
+ const ot=e.target.closest('[data-orgtab]');if(ot){ORGTAB=ot.dataset.orgtab;renderOrg();return}
+ if(e.target.id==='orgsvg'){await save('organizacao-modulos.svg',orgSVG(S).svg);return}
+ if(e.target.id==='orgpng'){try{const g=orgSVG(S);await save('organizacao-modulos.png',await pngBlob(g.svg,g.W,g.H))}catch(err){say('Não foi possível gerar a imagem')}return}
+ if(e.target.id==='orgcp'){const r=repoTree(S);try{await navigator.clipboard.writeText(r.tree+"\n\n"+r.notes.map(n=>"- "+n).join("\n"));say("Estrutura copiada")}catch(err){say('Não foi possível copiar neste navegador')}return}
+ if(e.target.id==='saveres'){const b=e.target;b.disabled=true;try{await api("POST","/api/results",{state:S,notes:NOTES,title:(document.getElementById('rtitle').value||"").trim()});say("Resultado salvo para o time");closeModal();await refresh();document.getElementById('saved').scrollIntoView({block:'start'})}catch(err){say(err.message);b.disabled=false}return}
+ const pc=e.target.closest('[data-post]');if(pc){const id=pc.dataset.post;const ta=document.getElementById('cmt-'+id);const text=(ta.value||"").trim();if(!text){ta.focus();return}pc.disabled=true;const kind=document.getElementById("cmk-"+id).value;try{await api("POST","/api/comments",{dec:id,opt:id==="geral"?"":S[id],kind,text});ta.value="";DRAFT[id]="";await refresh();say("Comentário salvo")}catch(err){say(err.message)}pc.disabled=false;return}
+ const rb=e.target.closest('[data-reply]');if(rb){REPLYING=rb.dataset.reply;renderComments();document.getElementById('rt-'+REPLYING)?.focus();return}
+ if(e.target.closest('[data-cancelreply]')){if(REPLYING)delete RDRAFT[REPLYING];REPLYING=null;renderComments();return}
+ const sr=e.target.closest('[data-sendreply]');if(sr){const id=sr.dataset.sendreply;const reply=(document.getElementById('rt-'+id).value||"").trim();const resolved=document.getElementById('rr-'+id).checked;sr.disabled=true;try{await api("PATCH","/api/comments",{id,reply,resolved});delete RDRAFT[id];REPLYING=null;await refresh();say(resolved?"Respondido e resolvido":"Resposta enviada")}catch(err){say(err.message);sr.disabled=false}return}
+ const rv=e.target.closest('[data-resolve]');if(rv){try{await api("PATCH","/api/comments",{id:rv.dataset.resolve,resolved:rv.dataset.v==="1"});await refresh();say(rv.dataset.v==="1"?"Marcado como resolvido":"Reaberto")}catch(err){say(err.message)}return}
+ const dc=e.target.closest('[data-delc]');if(dc){if(!confirmTwice(dc,"Confirmar"))return;try{await api("DELETE","/api/comments?id="+encodeURIComponent(dc.dataset.delc));await refresh();say("Comentário apagado")}catch(err){say(err.message)}return}
+ const vr=e.target.closest('[data-view]');if(vr){openSaved(vr.dataset.view);return}
+ const dr=e.target.closest('[data-delr]');if(dr){if(!confirmTwice(dr,"Confirmar exclusão"))return;try{await api("DELETE","/api/results?id="+encodeURIComponent(dr.dataset.delr));await refresh();say("Resultado apagado")}catch(err){say(err.message)}return}
+ if(e.target.id==='clrc'){if(!confirmTwice(e.target,"Clique de novo para apagar todos"))return;try{await api("DELETE","/api/comments?all=1");await refresh();say("Comentários apagados")}catch(err){say(err.message)}return}
+ if(e.target.id==='loadres'&&VIEWING){S={...VIEWING.state};closeModal();render(true);say("Cenário aberto no simulador (as anotações atuais foram mantidas)");return}
+ if(e.target.id==='cpsum2'){try{await navigator.clipboard.writeText(MB.dataset.sum||"");say('Resumo copiado')}catch(err){say('Não foi possível copiar neste navegador')}return}
+ if(e.target.id==='dlsvg'){await save('caminho-portal-erp.svg',toSVG(MODEL,true));return}
+ if(e.target.id==='dlpng'){try{const b=await pngBlob(toSVG(MODEL,false),MODEL.W,MODEL.H);await save('caminho-portal-erp.png',b)}catch(err){say('Não foi possível gerar a imagem')}return}
+ if(e.target.id==='cpxml'){try{await navigator.clipboard.writeText(toDrawio(MODEL));say('Código copiado: no draw.io, use Extras › Editar diagrama e cole')}catch(err){say('Não foi possível copiar neste navegador')}return}
+ if(e.target.id==='cpsum'){try{await navigator.clipboard.writeText(summary());say('Resumo copiado')}catch(err){say('Não foi possível copiar neste navegador')}return}
+ const op=e.target.closest('.op');if(op){S[op.dataset.d]=op.dataset.o;render(true);document.querySelector(`.op[data-d="${op.dataset.d}"][data-o="${op.dataset.o}"]`)?.focus();return}
+ const pb=e.target.closest('.pb');if(pb){S={...PRE[pb.dataset.preset]};render(true);say('Cenário aplicado');return}
+ const st=e.target.closest('.st');if(st){document.getElementById('d-'+st.dataset.go)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return}
+ if(e.target.id==='reset'){S={...PRE.rec};render(true);say('Voltou ao cenário recomendado');return}
+ if(e.target.id==='copy'){try{await navigator.clipboard.writeText(summary());say('Resumo copiado')}catch(err){say('Não foi possível copiar neste navegador')}}
+});
+document.addEventListener('input',e=>{const dr=e.target.dataset&&e.target.dataset.draft;if(dr){DRAFT[dr]=e.target.value;return}const rd=e.target.dataset&&e.target.dataset.rdraft;if(rd){RDRAFT[rd]=e.target.value;return}const n=e.target.dataset&&e.target.dataset.note;if(!n||!ME||!ME.admin)return;if(n==="geral")NOTES.geral=e.target.value;else NOTES.dec[n]=e.target.value;saveNotes()});
+document.addEventListener('change',e=>{if(e.target.id&&e.target.id.startsWith('cmk-'))KDRAFT[e.target.id.slice(4)]=e.target.value});
+document.addEventListener('keydown',e=>{if(e.key==="Escape"&&!MD.hidden)closeModal()});
+render(false);
+refresh();
+setInterval(()=>{if(document.visibilityState==='visible')refresh()},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
+}
+</script>
+</body>
+</html>
